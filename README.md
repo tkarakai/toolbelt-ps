@@ -10,7 +10,10 @@ In Toolbelt Settings → Plugins, enter `tkarakai/toolbelt-ps`, review the selec
 and approve execution. Enable prereleases when selecting a prerelease. Toolbelt downloads
 and verifies the prebuilt package, then starts it with its supported Bun runtime.
 
-Processes provides Processes, Kept and Settings tabs plus a menu-bar quick view. Its
+Processes provides Processes, Kept and Settings tabs plus a menu-bar quick view. To offer
+Open for a local web server, it sends each listening port of a process it lists one `HEAD`
+request (never a `GET`, never reading a page) and names pages by address, such as
+`localhost:3000`. Its
 Settings tab can install or remove the optional `running` command and zsh hook, with
 confirmation. Remove that separate terminal setup before removing the plugin if it is no
 longer wanted; the plugin manager offers a link to the cleanup screen.

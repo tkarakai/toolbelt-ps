@@ -6,7 +6,7 @@ import { loadSettings, saveSettings, SORTS, type SortKey } from "../settings.ts"
 import { findKept, loadKept, matches, saveKept, sameEntry, type Kept } from "../store.ts";
 import { envChoices, prefixVars } from "../env.ts";
 import { commandLine, HANDOFF, handOff, toTmux } from "../launch.ts";
-import { focus, openUrl, outputFiles, peek, probe, type Peek, type Probe } from "../actions.ts";
+import { focus, opens, openUrl, outputFiles, peek, probe, type Peek, type Probe } from "../actions.ts";
 import { pruneLog } from "../hook.ts";
 import { agentInfo, fmtTokens, transcriptTail, type AgentInfo } from "../agents.ts";
 import { planRestart, runRestart } from "../restart.ts";
@@ -43,12 +43,11 @@ const TRANSCRIPT = "@transcript";
 // Probes are per socket: the process that owns the port + the port.
 type Probes = Map<string, Probe | null | "pending">;
 const probeKey = (l: Listen) => `${l.pid}:${l.port}`;
-const isWeb = (l: Listen, probes: Probes) => {
-  const p = probes.get(probeKey(l));
-  return !!p && p !== "pending" && p.web;
-};
+// A page opens when its port speaks HTTP and isn't known to be something else (an API).
+const asProbe = (p: Probe | null | "pending" | undefined) => (p === "pending" ? null : p);
+const isWeb = (l: Listen, probes: Probes) => opens(asProbe(probes.get(probeKey(l))));
 function webPages(listen: Listen[], probes: Probes): Probe[] {
-  return listen.map((l) => probes.get(probeKey(l))).filter((p): p is Probe => !!p && p !== "pending" && p.web);
+  return listen.map((l) => asProbe(probes.get(probeKey(l)))).filter(opens);
 }
 
 /** A member viewed as a stand-alone row, for peek/kill. */
@@ -112,10 +111,11 @@ export function App(props: { onExit: (a: ExitAction) => void }) {
     return () => clearInterval(t);
   }, [refresh]);
 
-  // Probe each new listening socket once: is it a web page?
+  // Probe each new listening socket of a listed process once (one HEAD): is it a web page?
+  // App & system services are hidden unless shown (`a`), so their ports aren't touched.
   useEffect(() => {
     if (!rows) return;
-    const todo = rows.flatMap((r) => r.listen).filter((l) => !probes.has(probeKey(l)));
+    const todo = rows.filter((r) => showAll || r.kind !== "app").flatMap((r) => r.listen).filter((l) => !probes.has(probeKey(l)));
     if (!todo.length) return;
     setProbes((m) => {
       const n = new Map(m);
@@ -123,7 +123,7 @@ export function App(props: { onExit: (a: ExitAction) => void }) {
       return n;
     });
     for (const l of todo) probe(l).then((res) => setProbes((m) => new Map(m).set(probeKey(l), res)));
-  }, [rows]);
+  }, [rows, showAll]);
 
   const flash = (text: string, tone: "ok" | "warn" | "err" = "ok") => setStatus({ text, tone });
   useEffect(() => {
@@ -353,7 +353,7 @@ export function App(props: { onExit: (a: ExitAction) => void }) {
     const pages = webPages(listen, probes);
     if (pages.length === 1 || (m && pages.length)) {
       openUrl(pages[0]!.url);
-      return flash(`opened ${pages[0]!.url}${pages[0]!.title ? ` — ${pages[0]!.title}` : ""}`);
+      return flash(`opened ${pages[0]!.url}`);
     }
     if (pages.length > 1) {
       // Several pages: show the job's processes and put the cursor on the first page.
@@ -936,7 +936,7 @@ function Details(props: { width: number; height: number; mode: Mode; row?: Row; 
   const { row: r, kept: k, child: m } = props;
   const inner = props.width - 4;
 
-  /** One process's pages in full (URL + title); a job only summarizes — the list shows the rest. */
+  /** One process's pages in full (their URLs; the HEAD probe loads no title); a job only summarizes — the list shows the rest. */
   const webLine = (listen: Listen[], full: boolean) => {
     const pages = webPages(listen, props.probes);
     if (full && pages.length)
@@ -947,7 +947,6 @@ function Details(props: { width: number; height: number; mode: Mode; row?: Row; 
             <Text key={p.url}>
               {i > 0 && <Text color={c.faint}>  ·  </Text>}
               <Text color={c.cyan} underline>{p.url.replace(/\/$/, "")}</Text>
-              {p.title && <Text color={c.fg}> {p.title}</Text>}
             </Text>
           ))}
           <Text color={c.dim}>   </Text><Text color={c.accent}>o</Text><Text color={c.dim}> open</Text>
@@ -958,7 +957,6 @@ function Details(props: { width: number; height: number; mode: Mode; row?: Row; 
         <Text key="web" wrap="truncate-end">
           <Text color={c.dim}>web </Text>
           <Text color={c.cyan}>{pages.length === 1 ? pages[0]!.url.replace(/\/$/, "") : `${pages.length} pages`}</Text>
-          {pages.length === 1 && pages[0]!.title && <Text color={c.fg}> {pages[0]!.title}</Text>}
           <Text color={c.dim}>   </Text><Text color={c.accent}>o</Text>
           <Text color={c.dim}>{pages.length === 1 ? " open" : props.open ? " pick one in the list" : " show them"}</Text>
         </Text>

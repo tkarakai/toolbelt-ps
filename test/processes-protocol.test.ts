@@ -4,10 +4,11 @@
 // no real process is looked at, started or stopped. Actions that reach terminals (restart, jump,
 // start) are never sent.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeHost } from "@toolbelt/sdk/testing";
+import { PERSON } from "@toolbelt/sdk";
 
 const root = mkdtempSync(join(tmpdir(), "processes-protocol-"));
 const env = {
@@ -16,6 +17,7 @@ const env = {
 	T3CODE_HOME: join(root, "t3"),
 	TOOLBELT_DATA_DIR: join(root, "data"),
 	RUNNING_CORE_SCRIPT: join(import.meta.dir, "fixtures/fake-core/serve.ts"),
+	FAKE_CORE_LOG: join(root, "core.log"),
 };
 const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
 let host: ReturnType<typeof fakeHost>;
@@ -150,6 +152,40 @@ describe("instances", () => {
 		await host.closeInstance("screen:kept");
 		await host.open("screen:kept");
 		expect(tree("screen:kept").dialog).toBeUndefined();
+		expect(host.rejected).toEqual([]);
+	});
+
+	test("app and system services' ports are probed only while a view shows them", async () => {
+		const asked = () => readFileSync(env.FAKE_CORE_LOG, "utf8").trim().split("\n").map((l) => JSON.parse(l).probeApps as boolean);
+		/** Waits for a new snapshot that asks `probeApps` (a poll already on its way may ask the old value). */
+		const until = async (probeApps: boolean) => {
+			const n = asked().length;
+			for (let i = 0; i < 250 && !asked().slice(n).includes(probeApps); i++) await Bun.sleep(20);
+			return asked().slice(n).at(-1);
+		};
+		const appRow = (instance?: string) => {
+			const all: any[] = [];
+			const walk = (rows: any[] = []) => rows.forEach((r) => (all.push(r), walk(r.children)));
+			walk(table("screen:processes", instance)?.rows);
+			return all.find((r) => r.id === "103");
+		};
+		const SERVICES = { controls: { "process-scope": "services" } }, WORK = { controls: { "process-scope": "work" } };
+		// Your Work hides them, so so far nothing asked.
+		expect(asked().length).toBeGreaterThan(0);
+		expect(asked().every((x) => !x)).toBe(true);
+		// Showing them probes them right away; their port answered HEAD with web unknown, so it opens, by its address.
+		await host.setView("screen:processes", PERSON, SERVICES);
+		for (let i = 0; i < 100 && !appRow()?.actions?.includes("open"); i++) await Bun.sleep(20);
+		expect(asked().at(-1)).toBe(true);
+		expect(appRow()?.actions).toContain("open");
+		expect(appRow()?.targets?.open?.[0]).toMatchObject({ id: "http://127.0.0.1:5000/", label: "127.0.0.1:5000" });
+		await host.setView("screen:processes", PERSON, WORK);
+		expect(await until(false)).toBe(false);
+		// An agent's view counts while it's open.
+		await host.open("screen:processes", AGENT, SERVICES);
+		expect(await until(true)).toBe(true);
+		await host.closeInstance("screen:processes", AGENT);
+		expect(await until(false)).toBe(false);
 		expect(host.rejected).toEqual([]);
 	});
 });

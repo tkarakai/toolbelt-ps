@@ -14,6 +14,14 @@ their directory, environment and note. The TUI can inspect output, keep/edit/for
 commands and explicitly start/restart/stop jobs. `running --help` describes command-line
 options; the TUI's `?` view shows its keys.
 
+To offer Open for a web page, the engine probes each listening port of a listed process once
+(per pid and port) with a single `HEAD /` (user agent `running`, `connection: close`, 1.2 s
+timeout, redirects not followed). HTML content type means a page; another content type means
+not a page (an API); a 405/501, a redirect or no content type means HTTP with the page unknown,
+which still opens. No `GET` is ever sent and no body is read, so there is no page title: pages
+are shown by their address. App and system services' ports are probed only while they are
+shown (the TUI's `a`, the plugin's All services).
+
 `running init` prints the zsh integration for `eval "$(command running init)"`. It supplies
 the shell function used for prompt handoff and records typed commands for process naming
 and terminal lookup. Standalone defaults are `~/.config/running/kept.yaml`,
