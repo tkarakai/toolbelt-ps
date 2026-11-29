@@ -66,7 +66,19 @@ describe("declarations", () => {
 		for (const id of ["stop", "kill", "forget", "tui-remove"]) expect(effect(id)).toBe("destructive");
 		for (const id of ["keep-save", "up", "down", "undo-forget"]) expect(effect(id)).toBe("write");
 		for (const id of ["output", "why", "keep", "edit", "edit-kept", "copy", "add-kept", "output-copy", "tui-check", "copy-init"]) expect(effect(id)).toBe("view");
-		expect(host.declarations.forms).toEqual({ keep: { effect: "view" }, "output-source": { effect: "view" }, settings: { effect: "write" } });
+		expect(host.declarations.forms).toEqual({ keep: { effect: "view", agent: false }, "output-source": { effect: "view", agent: false }, settings: { effect: "write" } });
+	});
+
+	test("the person's dialogs and what runs in their terminals or shell setup are never an agent's", async () => {
+		const agentOnly = (id: string) => host.declarations.actions[id]?.agent;
+		for (const id of ["output", "keep", "edit-kept", "edit", "add-kept", "output-copy", "keep-save", "start", "start-in", "restart", "tui-install", "tui-remove"]) expect(agentOnly(id)).toBe(false);
+		for (const id of ["focus", "open", "copy", "why", "stop", "kill", "forget", "up", "down"]) expect(agentOnly(id)).toBeUndefined();
+		// The handler agrees: another instance's event for a dialog isn't handled and opens nothing.
+		for (const [name, payload] of [["keep", { rowId: "101" }], ["output", { rowId: "101" }], ["add-kept", {}]] as const) {
+			const r = await host.event(name === "add-kept" ? "screen:kept" : "screen:processes", name, payload, { instance: "agent:s1:processes", origin: "agent", agent: "Claude Code" });
+			expect(r).toMatchObject({ handled: false });
+		}
+		expect((tree("screen:processes") as { dialog?: unknown }).dialog).toBeUndefined();
 	});
 });
 
