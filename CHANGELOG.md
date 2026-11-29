@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Processes checks a server's port with one quiet HEAD request instead of loading its page, so local servers no longer see a page visit from Processes. Links and Open show the address, such as `localhost:3000`, instead of the page title. A server that refuses HEAD still gets Open, and app and system services' ports are checked only while All services shows them.
 
 ## 0.3.1 — 2026-11-29
 - Processes marks its Peek and Keep dialogs, and everything that runs a command in your terminals or changes your shell setup, as yours alone: no AI agent is offered them, even if Processes is opened to agents later. Processes still isn't offered to AI agents.

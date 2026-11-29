@@ -1,5 +1,5 @@
 // Things you can do with a running process beyond keep/kill:
-//   probe  — is a port a web page? (HTTP + HTML) → offer to open it
+//   probe  — is a port a web page? (one HEAD: HTTP + HTML) → offer to open it
 //   focus  — bring its terminal tab to the front (tmux, Orca, Terminal, iTerm…)
 //   peek   — show its recent output (tmux scrollback, Orca terminal, or log file)
 import { openSync, readSync, closeSync, fstatSync } from "node:fs";
@@ -7,30 +7,37 @@ import { cmuxLink } from "../../cmux";
 import type { Listen, Row } from "./procs.ts";
 
 // ── HTTP probe ───────────────────────────────────────────────────────────
+// One HEAD request per listening socket, nothing more: no GET, no body, no redirects
+// followed, no keep-alive. A local server sees a single HEAD from "running", not a page
+// visit. Without a body there's no <title>: front-ends name a page by its address.
 
 export interface Probe {
   url: string;
   status: number;
-  web: boolean; // HTML page you'd open in a browser (vs. an API / websocket / nothing)
-  title?: string;
+  /** An HTML page you'd open in a browser (true), something else such as an API (false),
+   *  or unknown (undefined): it answered HTTP but refused HEAD (405/501), redirected, or
+   *  sent no content type. Unknown pages still get Open. */
+  web?: boolean;
 }
 
 export const urlOf = (l: Listen) => `http://${l.host}:${l.port}/`;
 
-/** One quick GET. Null if it doesn't speak HTTP. */
-export async function probe(l: Listen): Promise<Probe | null> {
+/** Whether a probe result is worth opening: it speaks HTTP and isn't known to be something else. */
+export const opens = (p: Probe | null | undefined): p is Probe => !!p && p.web !== false;
+
+/** What a HEAD response says about the page behind it. */
+export function webOf(status: number, contentType: string | null): boolean | undefined {
+  if (status === 405 || status === 501 || (status >= 300 && status < 400) || !contentType) return undefined;
+  return /html/i.test(contentType);
+}
+
+/** One quick HEAD. Null if it doesn't speak HTTP. Never falls back to GET. */
+export async function probe(l: Listen, timeoutMs = 1200): Promise<Probe | null> {
   const url = urlOf(l);
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(1200), redirect: "follow", headers: { "user-agent": "running", connection: "close" }, keepalive: false });
-    const type = res.headers.get("content-type") ?? "";
-    let title: string | undefined;
-    if (type.includes("html")) {
-      const html = (await res.text()).slice(0, 64_000);
-      title = html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]?.trim().replace(/\s+/g, " ") || undefined;
-    } else {
-      res.body?.cancel().catch(() => {});
-    }
-    return { url, status: res.status, web: type.includes("html"), title };
+    const res = await fetch(url, { method: "HEAD", signal: AbortSignal.timeout(timeoutMs), redirect: "manual", headers: { "user-agent": "running", connection: "close" }, keepalive: false });
+    res.body?.cancel().catch(() => {});
+    return { url, status: res.status, web: webOf(res.status, res.headers.get("content-type")) };
   } catch {
     return null;
   }

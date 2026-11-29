@@ -63,8 +63,10 @@ function termLabel(r: Row): string {
   return "";
 }
 
-function startProbes() {
-  for (const l of rows.flatMap((r) => r.listen)) {
+/** Probe each listening socket of a listed row once (one HEAD, see actions.ts). App and system
+ *  services are hidden unless the front-end shows them (`apps`), so their ports aren't touched. */
+function startProbes(apps: boolean) {
+  for (const l of rows.filter((r) => apps || r.kind !== "app").flatMap((r) => r.listen)) {
     const key = probeKey(l.pid, l.port);
     if (probes.has(key)) continue;
     probes.set(key, "pending");
@@ -113,10 +115,11 @@ const methods: Record<string, (p: Params, ctx: Ctx) => unknown | Promise<unknown
     shell: shellIntegration(), terminals: TERMINALS, sorts: Object.fromEntries(Object.entries(SORTS).map(([k, s]) => [k, { label: s.label, desc: s.desc, dirLabel: s.dirLabel }])),
   }),
 
-  async snapshot() {
+  /** `probeApps`: the front-end lists app & system services too, so probe their ports. */
+  async snapshot(p) {
     rows = await collect({ selfPid: process.pid });
     kept = loadKept(); // pick up hand edits
-    startProbes();
+    startProbes(!!p.probeApps);
     const branches: Record<string, string | null> = {};
     for (const r of rows) if (r.cwd && r.cwd !== "/" && !(r.cwd in branches)) branches[r.cwd] = gitBranch(r.cwd);
     return {
@@ -125,7 +128,7 @@ const methods: Record<string, (p: Params, ctx: Ctx) => unknown | Promise<unknown
       kept: kept.map(keptDTO),
       probes: [...probes].map(([key, v]) => {
         const [pid, port] = key.split(":").map(Number);
-        return v === "pending" ? { pid, port, pending: true } : { pid, port, pending: false, web: !!v?.web, url: v?.url, title: v?.title, status: v?.status };
+        return v === "pending" ? { pid, port, pending: true } : { pid, port, pending: false, web: v ? v.web : false, url: v?.url, status: v?.status };
       }),
       branches,
       sort: loadSettings().sort,

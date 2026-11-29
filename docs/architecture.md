@@ -78,6 +78,17 @@ reach `onEvent`. Dialogs (Peek, Keep, Edit) belong to the person: only events fr
 instance open or use one, only that instance renders it, and closing the person's Processes or Kept
 screen closes it (`onClose` fires for every instance).
 
+Port probes run in running-core (`probe` in `src/running/src/actions.ts`, started by `snapshot`),
+once per pid and port and cached for the engine's life; each finished probe sends `changed`, which
+refreshes. A probe is one `HEAD /` with `connection: close`, no keep-alive, a 1.2 s timeout and
+`redirect: manual`; it reads the status and `content-type` only and never falls back to `GET`.
+The snapshot's `probes` carry `url` when the port spoke HTTP and `web`: true for HTML, false for
+another content type, absent when unknown (405/501, a redirect, no content type). The model offers
+Open for `url` unless `web` is false, and labels a page by its address (`pageLabel`), since no page
+title is loaded. `snapshot`'s `probeApps` decides whether app and system services' ports are
+probed: the plugin asks while the person's scope, or another open Processes instance's, is All
+services, and snapshots again as soon as one turns it on. The TUI does the same with its `a` view.
+
 `ACTIONS` and `FORMS` in `src/plugin.ts` declare every action id the trees and toasts use, and
 every form, with its effect. ToolBelt rejects a render that uses anything undeclared, and journals
 `write`, `external` and `destructive` events. Opening apps, terminals, browsers and Finder,

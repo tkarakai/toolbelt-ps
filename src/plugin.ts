@@ -64,8 +64,14 @@ const savePrefs = () => {
 };
 /** The person's scope (their view of Processes, as last rendered), for the badge. */
 let personShowAll = prefs.showAll;
+/** Other open Processes views (agents') that show app & system services. */
+const othersShowingAll = new Set<string>();
+/** Ports are probed only for processes some view lists: app & system services only while shown. */
+const probeApps = () => personShowAll || othersShowingAll.size > 0;
 let terminal = prefs.terminal;
 let refreshing = false;
+/** App & system services came into view during a refresh: snapshot again when it's done. */
+let rescan = false;
 /** Recent CPU / memory per pid, for the sparklines. */
 const history = new Map<number, { cpu: number[]; mem: number[] }>();
 const HISTORY = 30;
@@ -83,7 +89,7 @@ async function refresh() {
 	if (refreshing || !core.running) return;
 	refreshing = true;
 	try {
-		snap = await core.call<Snapshot>("snapshot");
+		snap = await core.call<Snapshot>("snapshot", { probeApps: probeApps() });
         const cmux = readCmuxLocations();
         for (const row of snap.rows) row.cmux = cmux.get(row.term?.cmuxsurface?.toLowerCase() ?? "");
 		// Agents T3 Code runs go by their thread's title; T3 Code knows when it waits for you.
@@ -103,6 +109,10 @@ async function refresh() {
 		ctx.invalidate();
 	} finally {
 		refreshing = false;
+		if (rescan) {
+			rescan = false;
+			void refresh();
+		}
 	}
 }
 
@@ -265,9 +275,18 @@ const currentDialog = (screen: "processes" | "kept", view: SdkView): Dialog | un
 function processesScreen(_c: Context, v: SdkView): Node {
 	if (core.error) return unavailable();
 	const { query, filters, showAll, layout: view } = readView(v);
+	const probedApps = probeApps();
 	if (v.instance === PERSON && personShowAll !== showAll) {
 		personShowAll = showAll;
 		updateBadge();
+	} else if (v.instance !== PERSON) {
+		if (showAll) othersShowingAll.add(v.instance);
+		else othersShowingAll.delete(v.instance);
+	}
+	// App & system services just came into view: probe their ports now, not at the next poll.
+	if (!probedApps && probeApps()) {
+		if (refreshing) rescan = true;
+		else void refresh();
 	}
 	const pluginSort = pluginSortFor(view, prefs.flatSort);
 	const o: Options = { query, showAll, sort: sortKey(), desc: sortDesc(), history, filters, waiting: waitingCheck(), view, pluginSort, t3 };
@@ -558,6 +577,7 @@ export const definition: PluginDefinition = {
 	// Dialogs are the person's: closing the person's Processes or Kept screen closes its dialog.
 	onClose: (s, c, { instance }) => {
 		if (instance === PERSON && s === `screen:${dialogScreen}`) dialog = null;
+		if (s === "screen:processes") othersShowingAll.delete(instance);
 		schedule(c);
 	},
 	// Search, filters, scope and layout: the SDK applies their events (they don't reach onEvent)

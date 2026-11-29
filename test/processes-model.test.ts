@@ -178,6 +178,27 @@ describe("dots, filters, targets", () => {
 		expect(started[1].actions?.map((a) => a.id)).toEqual(["output", "open"]);
 	});
 
+	test("pages are named by their address (the HEAD probe loads no title); unknown HTTP still opens", () => {
+		const unknown = { pid: 12, port: 8080, pending: false, url: "http://localhost:8080/" }; // HEAD refused: web unknown
+		const api = { pid: 13, port: 9000, pending: false, web: false, url: "http://localhost:9000/" };
+		const s = snap([job({ pid: 1, tty: "ttys001", listen: [{ pid: 11, port: 3000, host: "localhost" }, { pid: 12, port: 8080, host: "localhost" }, { pid: 13, port: 9000, host: "localhost" }], members: [member(11, 1, 3000), member(12, 1, 8080), member(13, 1, 9000)] })], { probes: [web(11, 3000), unknown, api] });
+		const r = build(s, opts).rows[0];
+		expect(r.targets?.open).toEqual([
+			{ id: "http://localhost:3000/", label: "localhost:3000", sub: "pid 11", icon: "globe" },
+			{ id: "http://localhost:8080/", label: "localhost:8080", sub: "pid 12", icon: "globe" },
+		]);
+		expect(r.actions).toContain("open");
+		expect(r.details!.some((d) => d.label === "Page")).toBe(false);
+		const started = r.details!.filter((d) => d.section === "Started processes" && d.actionRow);
+		expect(started.find((d) => d.actionRow === "12")?.actions?.map((a) => a.id)).toEqual(["output", "open"]);
+		expect(started.find((d) => d.actionRow === "13")?.actions?.map((a) => a.id)).toEqual(["output"]); // an API: no Open
+		// A process with only an unknown-HTTP port still gets Open; a non-HTTP port doesn't.
+		const solo = snap([job({ pid: 2, listen: [{ pid: 2, port: 8080, host: "localhost" }] }), job({ pid: 3, listen: [{ pid: 3, port: 5432, host: "localhost" }] })], { probes: [{ ...unknown, pid: 2 }, { pid: 3, port: 5432, pending: false, web: false }] });
+		const [a, b] = build(solo, opts).rows;
+		expect(a.actions).toContain("open");
+		expect(b.actions).not.toContain("open");
+	});
+
 	test("kept instances get a bookmark; heavy CPU and memory are toned", () => {
 		const s = snap([job({ pid: 1, keptIndex: 0, cpu: 150, rssKb: 2 * 1024 * 1024 })], { kept: [{ index: 0, name: "web", command: "x", cwd: "/w/a", env: {}, note: "", ports: [], line: "x" }] });
 		const cells = build(s, opts).rows[0].cells as Record<string, Exclude<Cell, string | number | null>>;

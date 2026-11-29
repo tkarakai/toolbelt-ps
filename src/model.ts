@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import type { Cell, DetailItem, Dot, Hue, Row, Tag, Target, Tone } from "@toolbelt/sdk";
 import { search, type Search } from "@toolbelt/sdk/search";
 import { agentById, detectAgent, type AgentKind } from "./agents";
-import type { Agent, Listen, Member, ProcRow, Snapshot, SortKey } from "./core";
+import type { Agent, Listen, Member, Probe, ProcRow, Snapshot, SortKey } from "./core";
 import { isT3, type T3Thread } from "./t3code";
 
 const home = homedir();
@@ -238,10 +238,14 @@ export type Built = {
 	hiddenApps: number;
 };
 
+/** Whether a probe is worth opening: it speaks HTTP and isn't known to be something other than
+ *  a page (an API). Unknown ones (HEAD refused, a redirect, no content type) still open. */
+const opens = (p: Probe) => !!p.url && p.web !== false;
 export function webUrl(snap: Snapshot, r: { listen: Listen[] }) {
-	return snap.probes.find((p) => p.web && r.listen.some((l) => l.pid === p.pid && l.port === p.port))?.url;
+	return snap.probes.find((p) => opens(p) && r.listen.some((l) => l.pid === p.pid && l.port === p.port))?.url;
 }
-const probeTitles = (snap: Snapshot, r: { listen: Listen[] }) => snap.probes.filter((p) => p.title && r.listen.some((l) => l.pid === p.pid && l.port === p.port)).map((p) => p.title!);
+/** A page's name. The probe is a HEAD (no page is loaded, so there's no title): `localhost:3000`. */
+export const pageLabel = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
 /** Everything a person might type to find a job. */
 export function searchable(snap: Snapshot, r: ProcRow): (string | number | undefined)[] {
@@ -250,7 +254,7 @@ export function searchable(snap: Snapshot, r: ProcRow): (string | number | undef
 	return [
 		displayName(r), r.command, r.argvCommand, r.cwd, tildify(r.cwd), r.pid, r.kind, sectionLabel(r.where), r.termLabel, r.cmux?.workspace, r.cmux?.surface, r.tty, r.exe, stateLabel(r.stat), keptName,
 		...r.listen.flatMap((l) => [`:${l.port}`, l.host]),
-		snap.branches[r.cwd] ?? undefined, webUrl(snap, r), ...probeTitles(snap, r),
+		snap.branches[r.cwd] ?? undefined, webUrl(snap, r),
 		a?.harness, a?.title, a?.model, a && agentState(a), a?.branch, a?.sessionId, r.t3?.title, r.t3?.project,
 		...r.members.flatMap(memberSearchable),
 	];
@@ -556,8 +560,8 @@ function targetsFor(snap: Snapshot, r: ProcRow, childJobs: ProcRow[]): Row["targ
 	// Its own terminal, and the terminals of jobs started from it.
 	const jump: Target[] = [r, ...childJobs].filter((j) => j.tty).map((j) => ({ id: String(j.pid), label: displayName(j), sub: `${j.termLabel || j.tty} · pid ${j.pid}`, icon: "square-terminal" }));
 	const open: Target[] = snap.probes
-		.filter((p) => p.web && p.url && [...r.listen, ...childJobs.flatMap((c) => c.listen)].some((l) => l.pid === p.pid && l.port === p.port))
-		.map((p) => ({ id: p.url!, label: p.url!, sub: [p.title, `pid ${p.pid}`].filter(Boolean).join(" · "), icon: "globe" }));
+		.filter((p) => opens(p) && [...r.listen, ...childJobs.flatMap((c) => c.listen)].some((l) => l.pid === p.pid && l.port === p.port))
+		.map((p) => ({ id: p.url!, label: pageLabel(p.url!), sub: `pid ${p.pid}`, icon: "globe" }));
 	return { output: peek, focus: jump, open };
 }
 
@@ -598,7 +602,6 @@ function jobRow(snap: Snapshot, r: ProcRow, o: Options, childJobs: ProcRow[] = [
 	const svc = service(snap, r, act, !!agent);
 	const url = webUrl(snap, r);
 	const kept = r.keptIndex !== undefined ? snap.kept.find((k) => k.index === r.keptIndex) : undefined;
-	const titles = probeTitles(snap, r);
 	const sub = [
 		r.cmux ? `CMUX · ${r.cmux.workspace} / ${r.cmux.surface}` : r.where.startsWith("tmux ") ? r.where.slice(5) : "",
 		agent ? "" : r.kind,
@@ -641,7 +644,6 @@ function jobRow(snap: Snapshot, r: ProcRow, o: Options, childJobs: ProcRow[] = [
 			...(kept ? [{ section: C, label: "Kept as", value: kept.name ?? kept.command }] : []),
 			...(url ? [{ section: N, label: "URL", value: url, mono: true }] : []),
 			...portsDetail(N, r.listen),
-			...(titles.length ? [{ section: N, label: "Page", value: titles.join(" · ") }] : []),
 			...(a
 				? [
 						{ section: A, label: "Agent", value: [a.harness, a.model].filter(Boolean).join(" · ") },

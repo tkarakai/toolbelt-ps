@@ -15,7 +15,9 @@ export type ProcRow = {
 	t3?: { id: string; title: string; state: "working" | "waiting" | "idle"; project?: string };
 };
 export type KeptDTO = { index: number; name?: string; command: string; cwd: string; env: Record<string, string>; note: string; ports: number[]; session?: string; kept?: string; line: string; livePid?: number };
-export type Probe = { pid: number; port: number; pending: boolean; web?: boolean; url?: string; title?: string; status?: number };
+/** A port's HEAD probe. `url` is set when it speaks HTTP; `web` is true for HTML, false for
+ *  something else, and absent when unknown (HEAD refused, a redirect, no content type). */
+export type Probe = { pid: number; port: number; pending: boolean; web?: boolean; url?: string; status?: number };
 export type SortKey = "started" | "memory" | "cpu" | "name";
 export type Snapshot = { at: number; rows: ProcRow[]; kept: KeptDTO[]; probes: Probe[]; branches: Record<string, string | null>; sort: { key: SortKey; desc: boolean } };
 export type SortSpec = { label: string; desc: boolean; dirLabel: [string, string] };
