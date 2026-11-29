@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 0.3.1 — 2026-11-29
 - Processes marks its Peek and Keep dialogs, and everything that runs a command in your terminals or changes your shell setup, as yours alone: no AI agent is offered them, even if Processes is opened to agents later. Processes still isn't offered to AI agents.
 
 ## 0.3.0 — 2026-11-28
