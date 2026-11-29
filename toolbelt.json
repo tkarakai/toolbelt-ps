@@ -2,7 +2,7 @@
   "id": "processes",
   "name": "Processes",
   "icon": "activity",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "The processes you started in your terminals.",
   "protocol": 3,
   "entry": "index.ts",
