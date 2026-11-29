@@ -84,7 +84,11 @@ every form, with its effect. ToolBelt rejects a render that uses anything undecl
 starting kept commands, restarting and installing the TUI are `external`; stop, force stop,
 forget and removing the TUI are `destructive`; saving, reordering and Undo are `write`; dialogs,
 Peek, copying and checks are `view`. The Keep dialog and Peek's output source are `view` forms
-(drafts in the person's instance); Settings is a `write` form. `onEvent` returns `false` for an
+(drafts in the person's instance); Settings is a `write` form. Whatever access a later version
+declares, two kinds stay the person's (`agent: false`): the Peek and Keep dialogs' actions and
+forms, which the handler refuses from any other instance, and what runs commands in the person's
+terminals or changes their shell setup (start, start in, restart, installing and removing the
+TUI). `onEvent` returns `false` for an
 event it doesn't know or whose row, kept command or dialog is gone, and a failure is shown as a
 toast and reported as the event's error. `test/processes-protocol.test.ts` runs the plugin through
 the SDK's `fakeHost`, which checks renders and messages as ToolBelt does.

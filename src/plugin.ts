@@ -489,46 +489,50 @@ function checkSurvivor(pid: number, child: number | undefined, name: string, c: 
 
 /**
  * Every action the trees and toasts use, with what it does. Processes stays `agent.access: none`,
- * so these tell ToolBelt (its resolver and change journal) what each one does, not agents.
+ * so these tell ToolBelt (its resolver and change journal) what each one does, not agents. Two
+ * kinds stay the person's at any access (`agent: false`): the Peek and Keep dialogs, which only the
+ * person's instance shows (the handler refuses anyone else's event), and actions that run commands
+ * in the person's terminals or change their shell setup.
  */
+const PERSON_ONLY = { agent: false } as const;
 const ACTIONS: Record<string, ActionDeclaration> = {
 	// Processes rows (and the quick view's focus / open)
 	focus: { effect: "external", describe: "Brings the process's terminal (or app) to the front" },
 	"t3-open": { effect: "external", describe: "Brings T3 Code to the front" },
-	output: { effect: "view", describe: "Shows the process's recent output or conversation" },
+	output: { effect: "view", ...PERSON_ONLY, describe: "Shows the process's recent output or conversation" },
 	open: { effect: "external", describe: "Opens the process's web address in the browser" },
-	why: { effect: "view" },
-	keep: { effect: "view", describe: "Opens a dialog to keep the command" },
-	"edit-kept": { effect: "view", describe: "Opens a dialog to edit the kept command" },
+	why: { effect: "view", describe: "Says why the process is still running, in a toast" },
+	keep: { effect: "view", ...PERSON_ONLY, describe: "Opens a dialog to keep the command" },
+	"edit-kept": { effect: "view", ...PERSON_ONLY, describe: "Opens a dialog to edit the kept command" },
 	copy: { effect: "view", describe: "Copies a `cd … && command` line" },
-	restart: { effect: "external", describe: "Stops the process and runs its command again in a terminal" },
+	restart: { effect: "external", ...PERSON_ONLY, describe: "Stops the process and runs its command again in a terminal" },
 	stop: { effect: "destructive", describe: "Stops the process (SIGTERM)" },
 	kill: { effect: "destructive", describe: "Force stops the process (SIGKILL)" },
 	// The Peek and Keep dialogs
-	"output-copy": { effect: "view" },
-	"keep-save": { effect: "write", describe: "Saves the kept command" },
+	"output-copy": { effect: "view", ...PERSON_ONLY },
+	"keep-save": { effect: "write", ...PERSON_ONLY, describe: "Saves the kept command" },
 	// Kept
-	"add-kept": { effect: "view", describe: "Opens a dialog to add a kept command" },
-	start: { effect: "external", describe: "Runs the kept command in a new terminal window" },
-	"start-in": { effect: "external", describe: "Runs the kept command in a new window of the chosen terminal" },
-	"reveal-kept": { effect: "external" },
+	"add-kept": { effect: "view", ...PERSON_ONLY, describe: "Opens a dialog to add a kept command" },
+	start: { effect: "external", ...PERSON_ONLY, describe: "Runs the kept command in a new terminal window" },
+	"start-in": { effect: "external", ...PERSON_ONLY, describe: "Runs the kept command in a new window of the chosen terminal" },
+	"reveal-kept": { effect: "external", describe: "Opens the kept command's directory in Finder" },
 	"focus-kept": { effect: "external", describe: "Brings the kept command's terminal to the front" },
-	edit: { effect: "view", describe: "Opens a dialog to edit the kept command" },
+	edit: { effect: "view", ...PERSON_ONLY, describe: "Opens a dialog to edit the kept command" },
 	up: { effect: "write" },
 	down: { effect: "write" },
 	forget: { effect: "destructive", describe: "Removes the kept command (Undo puts it back)" },
 	"undo-forget": { effect: "write" },
 	// Settings: running in the terminal
-	"tui-install": { effect: "external", describe: "Puts the running command on the PATH and its hook in ~/.zshrc" },
-	"tui-remove": { effect: "destructive", describe: "Removes the running command and its ~/.zshrc lines" },
+	"tui-install": { effect: "external", ...PERSON_ONLY, describe: "Puts the running command on the PATH and its hook in ~/.zshrc" },
+	"tui-remove": { effect: "destructive", ...PERSON_ONLY, describe: "Removes the running command and its ~/.zshrc lines" },
 	"tui-check": { effect: "view" },
 	"copy-init": { effect: "view" },
 };
 
-/** The Keep dialog edits a draft until Save; the output source picks what Peek shows; settings save as they change. */
+/** The Keep dialog edits a draft until Save; the output source picks what Peek shows (both the person's dialogs); settings save as they change. */
 const FORMS: Record<string, FormDeclaration> = {
-	keep: { effect: "view" },
-	"output-source": { effect: "view" },
+	keep: { effect: "view", ...PERSON_ONLY },
+	"output-source": { effect: "view", ...PERSON_ONLY },
 	settings: { effect: "write" },
 };
 
