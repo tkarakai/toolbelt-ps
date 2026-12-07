@@ -10,7 +10,9 @@ In Toolbelt Settings → Plugins, enter `tkarakai/toolbelt-ps`, review the selec
 and approve execution. Enable prereleases when selecting a prerelease. Toolbelt downloads
 and verifies the prebuilt package, then starts it with its supported Bun runtime.
 
-Processes provides Processes, Kept and Settings tabs plus a menu-bar quick view. To offer
+Processes provides Processes, Kept and Settings tabs. In ToolBelt's menu bar popover it lists the
+coding agents that are waiting for you, each with a button that brings its terminal (or T3 Code)
+to the front. To offer
 Open for a local web server, it sends each listening port of a process it lists one `HEAD`
 request (never a `GET`, never reading a page) and names pages by address, such as
 `localhost:3000`. Its
@@ -37,7 +39,7 @@ bun run terminal-archives
 ```
 
 Open the built archive in Toolbelt Plugin Tester to exercise the production main-window
-and quick-view renderer. Use isolated profiles, temporary homes and disposable processes.
+renderer and the popover's lines. Use isolated profiles, temporary homes and disposable processes.
 Observe real processes only; never test stop, restart, focus or terminal typing on them.
 
 `@toolbelt/sdk` is pinned to a public package asset in `package.json` and `bun.lock`.

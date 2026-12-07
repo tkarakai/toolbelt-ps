@@ -7,7 +7,8 @@ import type { Member, ProcRow, Snapshot } from "../src/core";
 import { LIMITS } from "@toolbelt/sdk/package";
 import { validateTree } from "@toolbelt/sdk/validation";
 import { AGENTS, detectAgent } from "../src/agents";
-import { activity, agentState, facetsOf, SERVICE, build, MAX_NESTING, SPARK_POINTS, countValues, fitRows, facetCounts, projectPart, sortTree, statusDot, stripAnsi } from "../src/model";
+import { activity, agentState, facetsOf, SERVICE, build, MAX_NESTING, SPARK_POINTS, countValues, fitRows, facetCounts, projectPart, sortTree, statusDot, stripAnsi, waitingLines } from "../src/model";
+import type { T3Thread } from "../src/t3code";
 import { HUES, type Cell, type Dot, type Row } from "@toolbelt/sdk";
 
 const job = (p: Partial<ProcRow> & { pid: number }): ProcRow => ({
@@ -443,5 +444,101 @@ describe("protocol size", () => {
 		const sent = JSON.parse(JSON.stringify({ type: "table", id: "processes", columns: [{ key: "name", title: "Process" }], rows: fit.rows }));
 		expect(() => validateTree(sent)).not.toThrow();
 		expect(() => validateTree(JSON.parse(JSON.stringify({ ...sent, rows })))).toThrow("Protocol complexity limit");
+	});
+});
+
+describe("lines", () => {
+	const NOW = Date.parse("2026-12-07T12:00:00Z");
+	const thread = (p: Partial<T3Thread> & { id: string }): T3Thread => ({ title: `Thread ${p.id}`, harness: "claude", sessions: [], state: "idle", lastActive: NOW - 3_600_000, open: true, ...p });
+	const waiting = (...pids: number[]) => ({ waiting: (pid: number) => pids.includes(pid) });
+
+	test("one line per waiting agent session, with its row's id, tool, since-time, folder, branch and Jump", () => {
+		const s = snap(
+			[
+				job({ pid: 10, command: "bun run dev", listen: [{ pid: 10, port: 3000, host: "127.0.0.1" }] }),
+				job({ pid: 11, command: "claude", cwd: "/w/projects/shop/api", agent: { harness: "claude", title: "Fix checkout", status: "idle", lastActive: (NOW - 120_000) / 1000 } }),
+				job({ pid: 12, command: "claude", cwd: "/w/projects/blog", agent: { harness: "claude", status: "working", branch: "main" } }),
+				job({ pid: 13, command: "codex", cwd: "/w/projects/blog", agent: { harness: "codex", status: "idle" } }),
+			],
+			{ branches: { "/w/projects/shop/api": "feat/checkout" } },
+		);
+		const lines = waitingLines(s, waiting(11, 12));
+		expect(lines).toEqual([
+			{
+				id: "11",
+				title: "Fix checkout",
+				reason: "Claude Code is waiting for you",
+				urgency: "waiting",
+				at: NOW - 120_000,
+				detail: { facts: [{ label: "Folder", value: "/w/projects/shop/api" }, { label: "Branch", value: "feat/checkout" }] },
+				actions: [{ id: "focus", label: "Jump to terminal", leaves: true }],
+			},
+			// No session name: its folder's project; no time known; the agent's own branch.
+			{
+				id: "12",
+				title: "blog",
+				reason: "Claude Code is waiting for you",
+				urgency: "waiting",
+				detail: { facts: [{ label: "Folder", value: "/w/projects/blog" }, { label: "Branch", value: "main" }] },
+				actions: [{ id: "focus", label: "Jump to terminal", leaves: true }],
+			},
+		]);
+		// The ids are the Processes table's row ids.
+		const ids = new Set<string>();
+		const walk = (rows: Row[] = []) => rows.forEach((r) => (ids.add(r.id), walk(r.children)));
+		walk(build(s, { ...opts, ...waiting(11, 12) }).rows);
+		for (const l of lines) expect(ids.has(l.id)).toBe(true);
+	});
+
+	test("nothing waits: no lines, whatever else runs; a paused agent isn't waiting for an answer", () => {
+		const rows = [job({ pid: 10, command: "bun run dev" }), job({ pid: 11, command: "claude", agent: { harness: "claude", status: "idle" } }), job({ pid: 12, command: "claude", stat: "T", agent: { harness: "claude" } })];
+		expect(waitingLines(snap(rows), waiting(12))).toEqual([]);
+		// Only agents are asked about: an ordinary process never has a line.
+		expect(waitingLines(snap(rows), { waiting: () => true }).map((l) => l.id)).toEqual(["11"]);
+	});
+
+	test("T3 Code: a live agent names its thread and opens T3 Code; a waiting thread without a process has its thread row's id", () => {
+		const live = job({ pid: 20, command: "codex", cwd: "/w/a", where: "T3 Code (Beta)", tty: "", agent: { harness: "codex", title: "Ship it", lastActive: NOW - 60_000 }, t3: { id: "a", title: "Ship it", state: "waiting" } });
+		const t3 = [
+			thread({ id: "a", state: "waiting", cwd: "/w/a" }),
+			thread({ id: "b", title: "Pick a database", state: "waiting", cwd: "/w/b", branch: "feat/db", lastActive: NOW - 600_000 }),
+			thread({ id: "c", state: "waiting", snoozedUntil: NOW + 3_600_000 }),
+			thread({ id: "d", state: "idle" }),
+			thread({ id: "e", state: "waiting", open: false }),
+		];
+		const s = snap([live]);
+		const lines = waitingLines(s, { waiting: (pid) => pid === 20, t3 });
+		// Longest wait first.
+		expect(lines).toEqual([
+			{
+				id: "t3:b",
+				title: "Pick a database",
+				reason: "T3 Code is waiting for your answer",
+				urgency: "waiting",
+				at: NOW - 600_000,
+				tag: "T3 Code",
+				detail: { facts: [{ label: "Folder", value: "/w/b" }, { label: "Branch", value: "feat/db" }] },
+				actions: [{ id: "t3-open", label: "Open T3 Code", leaves: true }],
+			},
+			{
+				id: "20",
+				title: "Ship it",
+				reason: "Codex is waiting for you",
+				urgency: "waiting",
+				at: NOW - 60_000,
+				tag: "T3 Code",
+				detail: { facts: [{ label: "Folder", value: "/w/a" }] },
+				actions: [{ id: "focus", label: "Open T3 Code", leaves: true }],
+			},
+		]);
+		const ids = new Set<string>();
+		const walk = (rows: Row[] = []) => rows.forEach((r) => (ids.add(r.id), walk(r.children)));
+		walk(build(s, { ...opts, waiting: (pid) => pid === 20, t3 }).rows);
+		for (const l of lines) expect(ids.has(l.id)).toBe(true);
+	});
+
+	test("at most the host's limit of lines is sent", () => {
+		const rows = Array.from({ length: 30 }, (_, i) => job({ pid: 100 + i, command: "claude", agent: { harness: "claude" } }));
+		expect(waitingLines(snap(rows), { waiting: () => true })).toHaveLength(20);
 	});
 });

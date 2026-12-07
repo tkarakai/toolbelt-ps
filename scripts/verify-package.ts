@@ -51,11 +51,10 @@ try {
         ready = true;
         for (const screen of manifest.screens)
           send({ type: "open", surface: `screen:${screen.id}`, instance: "person" });
-        send({ type: "open", surface: "quick", instance: "person" });
       }
       if (msg.type === "render") {
         rendered.add(msg.surface);
-        if (rendered.size === 4)
+        if (rendered.size === manifest.screens.length)
           send({ type: "prepare", reason: "upgrade", requestId: "test" });
       }
       if (msg.type === "prepared") {
@@ -66,12 +65,12 @@ try {
       }
     }
   }
-  if ((await proc.exited) !== 0 || !ready || !prepared || rendered.size !== 4)
+  if ((await proc.exited) !== 0 || !ready || !prepared || rendered.size !== manifest.screens.length)
     throw Error(
       `Package contract failed: ${JSON.stringify({ ready, prepared, rendered: [...rendered] })}`,
     );
   console.log(
-    "Clean package: handshake, ready, all 3 screens + quick view, prepare and shutdown passed.",
+    "Clean package: handshake, ready, all 3 screens, prepare and shutdown passed.",
   );
 } finally {
   rmSync(root, { recursive: true, force: true });

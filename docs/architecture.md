@@ -10,9 +10,9 @@ this source or install its dependencies.
 | Path | Responsibility |
 | --- | --- |
 | `src/index.ts` | The package entry: runs the plugin definition over ToolBelt's transport |
-| `src/plugin.ts` | Declarations, screens, dialogs, events, preferences, polling and quick view |
+| `src/plugin.ts` | Declarations, screens, dialogs, events, preferences, polling and lines |
 | `src/core.ts` | Request/response client for the owned engine over JSON lines |
-| `src/model.ts` | Classification, grouping, sorting, filtering and row construction |
+| `src/model.ts` | Classification, grouping, sorting, filtering, row construction and lines |
 | `src/scope.ts` | Scope and layout controls, the Processes view declaration and how a view reads |
 | `src/agents.ts` | Agent binaries/packages, display names and colors |
 | `src/conversation.ts` | Transcript parsing for conversation nodes |
@@ -36,7 +36,7 @@ The plugin depends on the public `@toolbelt/sdk` package pinned by URL and lockf
 It also supplies managed data, package/payload paths and namespaced asset references.
 
 `toolbelt.json` declares stable id `processes`, the Processes/Kept/Settings screens,
-shortcuts, quick view, compatibility ranges, required capabilities, schema and asset map.
+shortcuts, compatibility ranges, required capabilities, schema and asset map.
 The source entry is `index.ts`; the build writes an archive manifest with `index.js`.
 Package format version, protocol version, plugin version and SDK diagnostic version are
 separate values.
@@ -49,7 +49,7 @@ and failures, while still allowing user-level filesystem/process/network access.
 
 Processes starts `payload/running-core.js` as its owned observer. The bridge exchanges
 request ids and JSON-line results; snapshots feed model functions and declarative trees.
-The host renders all screens and quick view with its shared components. The engine is
+The host renders all screens with its shared components. The engine is
 also the implementation behind `payload/bin/running`.
 
 Startup reads preferences, starts the observer, discovers terminals and refreshes data.
@@ -59,7 +59,7 @@ observer lists. The host owns plugin/helper process-group termination and startu
 A probe starts the package against staged managed data and waits for readiness before the
 host promotes an installation or update.
 
-Processes speaks protocol 3 (ToolBelt 0.10.0 or newer, public SDK 0.7.0). The Processes screen
+Processes speaks protocol 3 and requires ToolBelt 0.20.0 or newer (public SDK 0.17.0, `ui.lines`). The Processes screen
 declares a view (`processesView` in `src/scope.ts`): search, the Agent and State filters, and the
 `process-scope` and `process-view` controls. The SDK applies their events, so they never reach
 `onEvent`, and each open instance renders from its own `View` (`readView`). Every person's screen
@@ -104,8 +104,23 @@ event it doesn't know or whose row, kept command or dialog is gone, and a failur
 toast and reported as the event's error. `test/processes-protocol.test.ts` runs the plugin through
 the SDK's `fakeHost`, which checks renders and messages as ToolBelt does.
 
+Lines (`waitingLines` in `src/model.ts`, sent by `updateLines` in `src/plugin.ts`) are the coding
+agents waiting for the person, and nothing else: no line for an ordinary process, a working or
+idle agent, or a snoozed T3 Code thread. An agent waits when the Processes table says so: Claude
+Code's live session file (`sessions/<pid>.json` under `CLAUDE_CONFIG_DIR`, else `~/.claude`) has
+status `waiting` or `blocked`, or its T3 Code thread has a pending request. Each line is urgency
+`waiting` and carries the table row's id (the pid, or `t3:<thread>` for a waiting thread with no
+agent process), so the popover's link selects that row. Its title is the session's name, else the
+project part of its folder; its reason names the tool ("Claude Code is waiting for you"); `at` is
+the agent's last activity; its facts are the folder and branch. Its one button is the row's own
+action: `focus` (Jump to terminal, or Open T3 Code for an agent T3 Code runs without a terminal),
+or `t3-open` for a thread row. Both bring another app forward, so they are `leaves` buttons and
+send no toast or `navigate`. The event arrives with surface `lines` and `{ rowId }` and is handled
+like the same action from the table. Lines are rebuilt after every snapshot, beside the badge, and
+sent only when they differ from the last ones sent. The badge is unchanged.
+
 `handoffActions` declares `focus` and `focus-kept`, requiring `native.handoff`. The generic
-host can dismiss its popover before delivering those events. Processes implements terminal
+host can dismiss its popover before delivering those events, including `focus` from a line. Processes implements terminal
 navigation; the host does not interpret Processes action names.
 
 ## Data and terminal integration
@@ -148,12 +163,12 @@ The release descriptor and checksum bind the exact bytes to a source revision an
 
 Keep plugin-specific behavior and regression tests here. Use typecheck/unit tests for
 changes, then build and launch the extracted package in a clean temporary environment.
-`verify-package.ts` covers handshake, readiness, all screens/quick view and preparation/
+`verify-package.ts` covers handshake, readiness, all screens and preparation/
 shutdown. `verify-v1-import.ts` checks copied-data preferences, commands, notes and secret
 flags without starting a command. Terminal archive checks extract both formats and verify
 executable permissions, version, Bun runtime information and shell hook output.
 
-Use the real Plugin Tester for keyboard, theme, narrow-layout, dialog, asset and quick-view
+Use the real Plugin Tester for keyboard, theme, narrow-layout, dialog, asset and popover
 work. Dangerous actions target only disposable fixtures. Preserve stable ids, screen ids,
 command names and storage formats when maintaining behavior. Update the public SDK pin
 when using a new contract, and declare the required or optional capability accordingly.
