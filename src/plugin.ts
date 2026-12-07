@@ -1,5 +1,4 @@
 import { processesView, readView, withScope } from "./scope";
-import { asset } from "@toolbelt/sdk";
 // Processes: a Toolbelt plugin that drives running-core (src/serve.ts in
 // github.com/tkarakai/running) and draws its processes, kept commands and settings. It has
 // everything running's TUI has: sections by terminal, folders and branches, agents, ports,
@@ -20,7 +19,7 @@ import { claudeTranscript, isT3, readT3Threads, threadOf, type T3Thread } from "
 import { Tui } from "./tui";
 import { LIMITS } from "@toolbelt/sdk/package";
 import { claudeWaiting, AGENTS } from "./agents";
-import { agentOf, agentState, build, COLUMN_SORT, displayName, dur, facetCounts, FILTERS, locate, projectPart, SERVICE, SORT_COLUMN, sourceLabel, statusDot, stripAnsi, tildify, webUrl, isPluginSort, threadOfRow, pluginSortFor, fitRows, countValues, type FilterId, type PluginSort, type Options, type Service, type View } from "./model";
+import { build, COLUMN_SORT, displayName, facetCounts, FILTERS, locate, projectPart, SERVICE, SORT_COLUMN, sourceLabel, stripAnsi, tildify, waitingLines, webUrl, isPluginSort, threadOfRow, pluginSortFor, fitRows, countValues, type FilterId, type PluginSort, type Options, type Service, type View } from "./model";
 
 /** The plugin's context, from `start` on (the core and the TUI call back only after it). */
 let ctx!: Context;
@@ -102,6 +101,7 @@ async function refresh() {
 		}
 		recordHistory(snap);
 		updateBadge();
+		updateLines();
 		if (dialog?.kind === "output") await loadOutput();
 		ctx.invalidate();
 	} catch (e) {
@@ -118,6 +118,17 @@ async function refresh() {
 
 function updateBadge() {
 	if (snap) ctx.badge(snap.rows.filter((r) => personShowAll || r.kind !== "app").length || null);
+}
+
+/** The agents waiting for the person, as lines; sent when they change (each snapshot is checked). */
+let sentLines: string | null = null;
+function updateLines() {
+	if (!snap) return;
+	const lines = waitingLines(snap, { waiting: waitingCheck(), t3 });
+	const key = JSON.stringify(lines);
+	if (key === sentLines) return;
+	sentLines = key;
+	ctx.lines(lines);
 }
 
 function recordHistory(s: Snapshot) {
@@ -461,25 +472,6 @@ function settingsScreen(): Node {
 	};
 }
 
-function quickView(): Node {
-	if (core.error) return unavailable();
-	const rows = (snap?.rows ?? []).filter((r) => r.kind !== "app").sort((a, b) => b.listen.length - a.listen.length || a.etimeSec - b.etimeSec);
-	return {
-		type: "list",
-		id: "quick",
-		items: rows.slice(0, 8).map((r) => ({
-			id: String(r.pid),
-			title: displayName(r),
-            icon: agentOf(r) ? asset(`agent-${agentOf(r)!.id}`) : undefined,
-			subtitle: [r.agent ? `${r.agent.harness} · ${agentState(r.agent)}` : r.listen.map((l) => `:${l.port}`).join(" "), tildify(r.cwd)].filter(Boolean).join("  "),
-			dot: snap ? statusDot(snap, r, { waiting: waitingCheck() }) : "muted",
-			meta: dur(r.etimeSec),
-			actions: [{ id: "focus", label: "Jump to terminal", icon: "square-arrow-out-up-right" }, ...(snap && webUrl(snap, r) ? [{ id: "open", label: "Open in browser", icon: "globe" }] : [])],
-		})),
-		empty: { title: "Nothing running", icon: "terminal" },
-	};
-}
-
 /** T3 Code's window (it has no link to a thread, only to the app). */
 async function openT3() {
 	const p = Bun.spawn(["open", "-b", "com.t3tools.t3code"], { stdout: "ignore", stderr: "ignore" });
@@ -490,7 +482,7 @@ async function openT3() {
 let timer: ReturnType<typeof setInterval> | null = null;
 function schedule(c: Context) {
 	if (timer) clearInterval(timer);
-	// Every 2 s while something is on screen (sparklines, live output), every 15 s for the badge.
+	// Every 2 s while something is on screen (sparklines, live output), every 15 s for the badge and lines.
 	timer = setInterval(() => void refresh(), c.open.size ? 2000 : 15000);
 }
 
@@ -515,7 +507,7 @@ function checkSurvivor(pid: number, child: number | undefined, name: string, c: 
  */
 const PERSON_ONLY = { agent: false } as const;
 const ACTIONS: Record<string, ActionDeclaration> = {
-	// Processes rows (and the quick view's focus / open)
+	// Processes rows (a waiting agent's line offers focus or t3-open)
 	focus: { effect: "external", describe: "Brings the process's terminal (or app) to the front" },
 	"t3-open": { effect: "external", describe: "Brings T3 Code to the front" },
 	output: { effect: "view", ...PERSON_ONLY, describe: "Shows the process's recent output or conversation" },
@@ -587,7 +579,6 @@ export const definition: PluginDefinition = {
 		"screen:processes": processesScreen,
 		"screen:kept": keptScreen,
 		"screen:settings": settingsScreen,
-		quick: quickView,
 	},
 	/**
 	 * Returns nothing when handled and `false` when not: an event this plugin doesn't know, or one

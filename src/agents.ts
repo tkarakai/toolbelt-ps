@@ -63,11 +63,12 @@ export const agentById = (id: string) => AGENTS.find((a) => a.id === id);
 
 /**
  * Claude Code says when it's waiting for you (a permission prompt, a question): its live
- * session file's `status` is "waiting" or "blocked" (running-core folds those into idle).
+ * session file's `status` is "waiting" or "blocked" (running-core folds those into idle). The
+ * file is in Claude Code's config folder: `CLAUDE_CONFIG_DIR`, else `~/.claude`.
  */
-export function claudeWaiting(pid: number, home = homedir()): boolean {
+export function claudeWaiting(pid: number, config = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude")): boolean {
 	try {
-		const s = JSON.parse(readFileSync(join(home, ".claude", "sessions", `${pid}.json`), "utf8"));
+		const s = JSON.parse(readFileSync(join(config, "sessions", `${pid}.json`), "utf8"));
 		return s?.status === "waiting" || s?.status === "blocked";
 	} catch {
 		return false;

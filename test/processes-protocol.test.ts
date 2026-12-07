@@ -1,10 +1,10 @@
 // Protocol 3 through the SDK's fake host, which checks what ToolBelt checks: every message is
 // valid and every render uses only declared action and form ids. The plugin runs in this process
 // against the fake running-core (test/fixtures/fake-core), a temporary home and data folder, so
-// no real process is looked at, started or stopped. Actions that reach terminals (restart, jump,
-// start) are never sent.
+// no real process is looked at, started or stopped. Actions that reach terminals (restart, start)
+// are never sent; Jump is sent only to the fake core, which records it and focuses nothing.
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fakeHost } from "@toolbelt/sdk/testing";
@@ -15,17 +15,24 @@ const env = {
 	HOME: join(root, "home"),
 	TOOLBELT_PS_HOME: join(root, "home"),
 	T3CODE_HOME: join(root, "t3"),
+	CLAUDE_CONFIG_DIR: join(root, "home", ".claude"),
 	TOOLBELT_DATA_DIR: join(root, "data"),
 	RUNNING_CORE_SCRIPT: join(import.meta.dir, "fixtures/fake-core/serve.ts"),
 	FAKE_CORE_LOG: join(root, "core.log"),
+	FAKE_CORE_CALLS: join(root, "core-calls.log"),
 };
+/** Claude Code's live session file for the fake agent (pid 102): it says when it waits. */
+const SESSION = join(env.CLAUDE_CONFIG_DIR, "sessions", "102.json");
+const claudeStatus = (status: string) => writeFileSync(SESSION, JSON.stringify({ status }));
 const saved = Object.fromEntries(Object.keys(env).map((k) => [k, process.env[k]]));
 let host: ReturnType<typeof fakeHost>;
-const SCREENS = ["screen:processes", "screen:kept", "screen:settings", "quick"];
+const SCREENS = ["screen:processes", "screen:kept", "screen:settings"];
 const AGENT = "agent:test";
 
 beforeAll(async () => {
 	for (const dir of [env.HOME, env.TOOLBELT_DATA_DIR]) mkdirSync(dir, { recursive: true });
+	mkdirSync(join(env.CLAUDE_CONFIG_DIR, "sessions"), { recursive: true });
+	claudeStatus("waiting");
 	Object.assign(process.env, env);
 	// The plugin reads its environment when it loads.
 	const { definition } = await import("../src/plugin");
@@ -82,6 +89,65 @@ describe("declarations", () => {
 		}
 		expect((tree("screen:processes") as { dialog?: unknown }).dialog).toBeUndefined();
 	});
+});
+
+describe("lines", () => {
+	const focused = () => (existsSync(env.FAKE_CORE_CALLS) ? readFileSync(env.FAKE_CORE_CALLS, "utf8").trim().split("\n").map((l) => JSON.parse(l)) : []);
+	/** The line ids once they are `ids`: after a handled event's snapshot, else by the next poll. */
+	const linesAre = async (ids: string[]) => {
+		await host.event("screen:settings", "field", { form: "settings", field: "terminal", value: "terminal" });
+		for (let i = 0; i < 250 && JSON.stringify(host.lines.map((l) => l.id)) !== JSON.stringify(ids); i++) await Bun.sleep(20);
+		return host.lines.map((l) => l.id);
+	};
+
+	test("the manifest requires lines and has no quick view", () => {
+		const manifest = JSON.parse(readFileSync(join(import.meta.dir, "../toolbelt.json"), "utf8"));
+		expect(manifest.capabilities.required).toContain("ui.lines");
+		expect(manifest.requires.host).toBe(">=0.20.0");
+		expect(manifest.quickView).toBeUndefined();
+		expect(manifest.agent).toEqual({ access: "none" });
+	});
+
+	test("a waiting agent is a line with its row's id; ordinary processes have none", () => {
+		expect(host.lines).toEqual([
+			{
+				id: "102",
+				title: "api",
+				reason: "Claude Code is waiting for you",
+				urgency: "waiting",
+				at: 1_796_000_000_000,
+				detail: { facts: [{ label: "Folder", value: "/w/api" }, { label: "Branch", value: "feat/api" }] },
+				actions: [{ id: "focus", label: "Jump to terminal", leaves: true }],
+			},
+		]);
+		expect(rowsOf("screen:processes").map((r) => r.id)).toContain("102");
+		expect(host.invalid).toEqual([]);
+	});
+
+	test("Jump to terminal from the line asks the engine to focus that process, and nothing else", async () => {
+		const r = await host.line("102", "focus");
+		expect(r).toMatchObject({ handled: true });
+		expect(r.toasts).toEqual([]);
+		expect(r.navigations).toEqual([]);
+		expect(focused()).toEqual([{ method: "focus", params: { pid: 102 } }]);
+		// It's a handoff action, so ToolBelt brings the terminal forward in order.
+		const manifest = JSON.parse(readFileSync(join(import.meta.dir, "../toolbelt.json"), "utf8"));
+		expect(manifest.handoffActions).toContain("focus");
+	});
+
+	test("a line's event for a process that's gone isn't handled", async () => {
+		expect(await host.event("lines", "focus", { rowId: "999" })).toMatchObject({ handled: false });
+		expect(focused()).toHaveLength(1);
+	});
+
+	test("the line goes when the agent stops waiting and comes back when it waits again", async () => {
+		claudeStatus("busy");
+		expect(await linesAre([])).toEqual([]);
+		claudeStatus("blocked");
+		expect(await linesAre(["102"])).toEqual(["102"]);
+		claudeStatus("busy");
+		expect(await linesAre([])).toEqual([]);
+	}, 20_000);
 });
 
 describe("events and results", () => {

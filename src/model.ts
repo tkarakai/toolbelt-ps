@@ -6,7 +6,7 @@ import { asset } from "@toolbelt/sdk";
 // test/processes-model.test.ts can check them.
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import type { Cell, DetailItem, Dot, Hue, Row, Tag, Target, Tone } from "@toolbelt/sdk";
+import { LINE_LIMITS, type Cell, type DetailItem, type Dot, type Hue, type Line, type Row, type Tag, type Target, type Tone } from "@toolbelt/sdk";
 import { search, type Search } from "@toolbelt/sdk/search";
 import { agentById, detectAgent, type AgentKind } from "./agents";
 import type { Agent, Listen, Member, Probe, ProcRow, Snapshot, SortKey } from "./core";
@@ -271,7 +271,7 @@ const portsDetail = (section: string, listen: Listen[]) => (listen.length ? [{ s
 
 const memberSearchable = (m: Member) => [m.pid, m.argvCommand, tildify(m.cwd), ...m.listen.map((l) => `:${l.port}`)];
 
-/** A job's dot (the popover's quick view uses it too). */
+/** A job's dot. */
 export function statusDot(snap: Snapshot, r: ProcRow, o: Pick<Options, "waiting" | "now"> = {}): Dot {
 	const agent = agentOf(r);
 	const act = activity(r, !!agent, o);
@@ -795,6 +795,56 @@ function withThreads(snap: Snapshot, rows: Row[], o: Options, s: Search): Row[] 
 		out.splice(at, 0, { ...row, group: [section, folder] as Row["group"] });
 	}
 	return out;
+}
+
+// ── lines ────────────────────────────────────────────────────────────────
+const epochMs = (t: number | undefined) => (t ? (t > 1e12 ? t : t * 1000) : undefined);
+const whereFacts = (cwd: string | undefined, branch: string | null | undefined) => [
+	...(cwd ? [{ label: "Folder", value: tildify(cwd) }] : []),
+	...(branch ? [{ label: "Branch", value: branch }] : []),
+];
+
+/**
+ * What Processes has for the person right now (`ctx.lines`): one line per coding-agent session
+ * that waits for them, and nothing for any other process. A live agent's line has its row's id
+ * (the pid) and the row's Jump; a T3 Code thread that waits with no agent process has its
+ * `t3:<thread>` row's id and Open T3 Code (a snoozed one was put off on purpose, so it has no
+ * line). Both buttons bring another app forward, so they are `leaves`. Longest wait first.
+ */
+export function waitingLines(snap: Snapshot, o: Pick<Options, "waiting" | "t3">): Line[] {
+	const lines: Line[] = [];
+	for (const r of snap.rows) {
+		const agent = agentOf(r);
+		if (!agent || activity(r, true, o) !== "waiting") continue;
+		const inT3 = isT3(r.where) && !r.tty;
+		const facts = whereFacts(r.cwd && r.cwd !== "/" ? r.cwd : undefined, snap.branches[r.cwd] ?? r.agent?.branch);
+		const at = epochMs(r.agent?.lastActive);
+		lines.push({
+			id: String(r.pid),
+			title: r.agent?.title || (r.cwd && r.cwd !== "/" ? projectPart(tildify(r.cwd)) : undefined) || displayName(r),
+			reason: `${agent.name} is waiting for you`,
+			urgency: "waiting",
+			...(at ? { at } : {}),
+			...(r.t3 ? { tag: "T3 Code" } : {}),
+			...(facts.length ? { detail: { facts } } : {}),
+			actions: [{ id: "focus", label: inT3 ? "Open T3 Code" : "Jump to terminal", leaves: true }],
+		});
+	}
+	for (const t of stoppedThreads(snap, o)) {
+		if (t.state !== "waiting" || t.snoozedUntil) continue;
+		const facts = whereFacts(t.cwd, (t.cwd && snap.branches[t.cwd]) || t.branch);
+		lines.push({
+			id: THREAD_ROW + t.id,
+			title: t.title,
+			reason: "T3 Code is waiting for your answer",
+			urgency: "waiting",
+			...(t.lastActive ? { at: t.lastActive } : {}),
+			tag: "T3 Code",
+			...(facts.length ? { detail: { facts } } : {}),
+			actions: [{ id: "t3-open", label: "Open T3 Code", leaves: true }],
+		});
+	}
+	return lines.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity)).slice(0, LINE_LIMITS.lines);
 }
 
 export function locate(snap: Snapshot | null, pid: number): { row: ProcRow; member?: Member } | undefined {
