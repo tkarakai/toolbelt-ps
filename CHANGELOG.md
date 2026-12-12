@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Built with ToolBelt SDK 0.18.1 (was 0.17.0). Nothing changes in how the plugin looks or works.
 
 ## 0.4.0 — 2026-12-07
 - Requires ToolBelt 0.20.0 or newer (public SDK 0.17.0). The menu bar popover now shows the coding agents that are waiting for you, in ToolBelt's one list with every other tool's items, instead of Processes' own quick view of running processes. Each waiting Claude Code session, or T3 Code thread with a question for you, is one item: its session name or folder, which tool is waiting and since when, and its folder and branch when opened. Its button, Jump to terminal (or Open T3 Code), brings that terminal or T3 Code to the front, and the link opens Processes with that row selected. Ordinary processes, and agents that are working or idle, are not listed there; the Processes tab still shows everything. Waiting agents also count beside the menu bar icon and show under “For you” on paired devices.
