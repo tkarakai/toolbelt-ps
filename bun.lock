@@ -5,7 +5,7 @@
     "": {
       "name": "toolbelt-ps",
       "dependencies": {
-        "@toolbelt/sdk": "https://github.com/tkarakai/toolbelt/releases/download/sdk-v0.17.0/toolbelt-sdk-0.17.0.tgz",
+        "@toolbelt/sdk": "https://github.com/tkarakai/toolbelt/releases/download/sdk-v0.18.1/toolbelt-sdk-0.18.1.tgz",
         "ink": "8",
         "react": "^19.3.1",
         "yaml": "^2.9.1",
@@ -20,7 +20,7 @@
   "packages": {
     "@alcalzone/ansi-tokenize": ["@alcalzone/ansi-tokenize@0.3.1", "", { "dependencies": { "ansi-styles": "^6.2.1", "is-fullwidth-code-point": "^5.0.0" } }, "sha512-cUD0PT0YX+rImRhfn7BfMRduP/tX/Zqt/N0dHlAyn2RlcJssCb5KsCJkhln61eh9vuJDkH8wKn3L8zJzzWXPFg=="],
 
-    "@toolbelt/sdk": ["@toolbelt/sdk@https://github.com/tkarakai/toolbelt/releases/download/sdk-v0.17.0/toolbelt-sdk-0.17.0.tgz", { "bin": { "toolbelt-release": "./release/cli.js" } }, "sha512-acTjQrv3CIgQcf6qiBqzVcUuN+s5VMLEDiu5FV4d1EzZJGnmT9sgnbwqIS47rZDdHvE2cKHgP5RM32F0FXrWYQ=="],
+    "@toolbelt/sdk": ["@toolbelt/sdk@https://github.com/tkarakai/toolbelt/releases/download/sdk-v0.18.1/toolbelt-sdk-0.18.1.tgz", { "bin": { "toolbelt-release": "./release/cli.js" } }, "sha512-ViXVHEHsUanECKOxGw6lUZqSn/5hCgrYSRs2KpI80q29JHv57n6QxcKvn8MEkbTeJxzjRQnR24q2g6Y6JJyJ8A=="],
 
     "@types/bun": ["@types/bun@1.4.4", "", { "dependencies": { "bun-types": "1.4.4" } }, "sha512-9wkRDXUXK124pEnAutE6n/l18j+i9GC5IAHK8TmX/2nlySETmky0OU6yL5U8pW1AoKh++AN9auDCr647BfurjQ=="],
 
