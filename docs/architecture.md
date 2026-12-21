@@ -59,7 +59,10 @@ observer lists. The host owns plugin/helper process-group termination and startu
 A probe starts the package against staged managed data and waits for readiness before the
 host promotes an installation or update.
 
-Processes speaks protocol 3 and requires ToolBelt 0.20.0 or newer (public SDK 0.17.0, `ui.lines`). The Processes screen
+Processes speaks protocol 3 and requires ToolBelt 0.20.0 or newer (`ui.lines`); it is built with public SDK
+0.39.0. All three screens are tabs (`role: "content"`, which packaging requires): Settings stays a tab beside
+Processes and Kept rather than moving into ToolBelt's Settings. Its command lines and folders are table cells
+and group labels marked `mono`; it has no list items, so `subtitleMono` doesn't apply. The Processes screen
 declares a view (`processesView` in `src/scope.ts`): search, the Agent and State filters, and the
 `process-scope` and `process-view` controls. The SDK applies their events, so they never reach
 `onEvent`, and each open instance renders from its own `View` (`readView`). Every person's screen

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Built with ToolBelt SDK 0.39.0 (was 0.19.0); the minimum ToolBelt version is still 0.20.0. Each screen declares itself a tab, which the newer SDK requires, so Processes, Kept and Settings stay where they are. Nothing you see changes.
 
 ## 0.4.1 — 2026-12-12
 - Built with ToolBelt SDK 0.19.0 (was 0.17.0). An agent's change to one of its fields is refused, instead of overwriting it, when the field changed since the agent read it (with ToolBelt 0.27.0).

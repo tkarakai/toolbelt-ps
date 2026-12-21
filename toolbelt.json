@@ -9,6 +9,7 @@
   "screens": [
     {
       "id": "processes",
+      "role": "content",
       "title": "Processes",
       "icon": "list",
       "default": true,
@@ -16,12 +17,14 @@
     },
     {
       "id": "kept",
+      "role": "content",
       "title": "Kept",
       "icon": "bookmark",
       "shortcut": "k"
     },
     {
       "id": "settings",
+      "role": "content",
       "title": "Settings",
       "icon": "settings",
       "shortcut": "s"
