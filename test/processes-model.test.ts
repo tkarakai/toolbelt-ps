@@ -202,7 +202,7 @@ describe("dots, filters, targets", () => {
 
 	test("kept instances get a bookmark; heavy CPU and memory are toned", () => {
 		const s = snap([job({ pid: 1, keptIndex: 0, cpu: 150, rssKb: 2 * 1024 * 1024 })], { kept: [{ index: 0, name: "web", command: "x", cwd: "/w/a", env: {}, note: "", ports: [], line: "x" }] });
-		const cells = build(s, opts).rows[0].cells as Record<string, Exclude<Cell, string | number | null>>;
+		const cells = build(s, opts).rows[0].cells as Record<string, Extract<Cell, { text: unknown }>>;
 		expect(cells.name.marks?.[0]).toMatchObject({ icon: "bookmark" });
 		expect(cells.name.marks?.[0].tooltip).toContain("“web”");
 		expect(cells.cpu.tone).toBe("danger");
