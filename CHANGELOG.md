@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 0.4.2 — 2026-12-21
 - Built with ToolBelt SDK 0.39.0 (was 0.19.0); the minimum ToolBelt version is still 0.20.0. Each screen declares itself a tab, which the newer SDK requires, so Processes, Kept and Settings stay where they are. Nothing you see changes.
 
 ## 0.4.1 — 2026-12-12
