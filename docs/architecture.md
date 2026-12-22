@@ -60,8 +60,8 @@ A probe starts the package against staged managed data and waits for readiness b
 host promotes an installation or update.
 
 Processes speaks protocol 3 and requires ToolBelt 0.20.0 or newer (`ui.lines`); it is built with public SDK
-0.39.0. All three screens are tabs (`role: "content"`, which packaging requires): Settings stays a tab beside
-Processes and Kept rather than moving into ToolBelt's Settings. Its command lines and folders are table cells
+0.39.0. Processes and Kept are tabs (`role: "content"`); Settings is `role: "settings"`, so ToolBelt 0.46.0 or newer
+shows it in its Settings → Plugin settings (older versions, which ignore `role`, keep it as a tab). Its command lines and folders are table cells
 and group labels marked `mono`; it has no list items, so `subtitleMono` doesn't apply. The Processes screen
 declares a view (`processesView` in `src/scope.ts`): search, the Agent and State filters, and the
 `process-scope` and `process-view` controls. The SDK applies their events, so they never reach

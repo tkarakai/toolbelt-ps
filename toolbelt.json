@@ -24,10 +24,9 @@
     },
     {
       "id": "settings",
-      "role": "content",
+      "role": "settings",
       "title": "Settings",
-      "icon": "settings",
-      "shortcut": "s"
+      "icon": "settings"
     }
   ],
   "repo": "tkarakai/toolbelt-ps",
