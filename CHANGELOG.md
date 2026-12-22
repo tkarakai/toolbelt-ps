@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## 0.4.3 — 2026-12-22
 - Processes' Settings page moves out of its tabs into ToolBelt's Settings → Plugin settings, opened by the cog in Processes' header, with ToolBelt 0.46.0 or newer; its ⌘S tab shortcut goes with it. Removing the `running` command still opens it from the plugin manager. Older ToolBelt versions keep it as a tab.
 
 ## 0.4.2 — 2026-12-21
