@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Rebuilt with updated development dependencies (Bun types 1.5, TypeScript 7.1). What Processes does is unchanged.
 
 ## 0.4.3 — 2026-12-22
 - Processes' Settings page moves out of its tabs into ToolBelt's Settings → Plugin settings, opened by the cog in Processes' header, with ToolBelt 0.46.0 or newer; its ⌘S tab shortcut goes with it. Removing the `running` command still opens it from the plugin manager. Older ToolBelt versions keep it as a tab.
